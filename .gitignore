@@ -287,6 +287,14 @@ FakesAssemblies/
 # Node.js Tools for Visual Studio
 .ntvs_analysis.dat
 node_modules/
+frontend/dist/
+*.tsbuildinfo
+.venv/
+.pytest_cache/
+.env
+.env.local
+backend/reports/
+backend/test_dataset/
 
 # Visual Studio 6 build log
 *.plg
@@ -400,4 +408,4 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 *.jpg
-backend/models/forensic_vit_best.pth
+backend/models/*.pth
