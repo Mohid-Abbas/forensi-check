@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { analyzeImage, type AnalyzeResponse } from "./api/client";
 import { HeatmapViewer } from "./components/HeatmapViewer";
 import { ResultPanel } from "./components/ResultPanel";
@@ -11,12 +11,22 @@ export default function App() {
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [thresholdPreview, setThresholdPreview] = useState(50);
 
+  useEffect(() => {
+    if (sourceUrl) return () => URL.revokeObjectURL(sourceUrl);
+  }, [sourceUrl]);
+
   const onSelect = async (file: File) => {
-    setIsLoading(true);
+    setResult(null);
+    setSourceUrl(null);
     setError(null);
-    setSourceUrl(URL.createObjectURL(file));
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Please select an image up to 10 MiB.");
+      return;
+    }
+    setIsLoading(true);
     try {
       const next = await analyzeImage(file);
+      setSourceUrl(URL.createObjectURL(file));
       setResult(next);
     } catch (err) {
       setResult(null);
@@ -41,7 +51,7 @@ export default function App() {
         Dual-stream image authenticity analysis for AI-generated content detection.
       </p>
       <UploadPanel onSelect={onSelect} isLoading={isLoading} />
-      <section
+      {result?.model_calibrated && <section
         style={{
           backgroundColor: "#f8fafc",
           border: "1px solid #e2e8f0",
@@ -56,15 +66,15 @@ export default function App() {
         <input
           id="threshold"
           type="range"
-          min={35}
-          max={70}
+          min={20}
+          max={80}
           value={thresholdPreview}
           onChange={(event) => setThresholdPreview(Number(event.target.value))}
           style={{ width: "100%" }}
         />
-      </section>
-      {isLoading && <p>Analyzing image...</p>}
-      {error && <p style={{ color: "#cc1f1f" }}>{error}</p>}
+      </section>}
+      {isLoading && <p role="status">Analyzing image...</p>}
+      {error && <p role="alert" style={{ color: "#cc1f1f" }}>{error}</p>}
       {result && <ResultPanel result={result} decisionThreshold={thresholdPreview} />}
       {result && sourceUrl && <HeatmapViewer sourceUrl={sourceUrl} heatmapBase64={result.heatmap} />}
     </main>
