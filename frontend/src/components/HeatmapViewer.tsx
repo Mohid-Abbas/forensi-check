@@ -21,9 +21,10 @@ export function HeatmapViewer({ sourceUrl, heatmapBase64 }: Props) {
         </label>
         <img
           src={showBlend ? `data:image/png;base64,${heatmapBase64}` : sourceUrl}
-          alt="Forensic heatmap overlay"
+          alt={showBlend ? "Forensic heatmap overlay" : "Uploaded source"}
           style={styles.image}
         />
+        {showBlend && <p>Colors show local noise, edges and recompression differences. They do not locate AI edits.</p>}
       </div>
     </section>
   );
