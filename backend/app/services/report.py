@@ -1,20 +1,14 @@
 def build_report(
     verdict: str, noise_detail: str, vit_detail: str, model_calibrated: bool, decision_band: str
 ) -> str:
-    calibration_note = (
-        ""
-        if model_calibrated
-        else " Neural model is in neutral mode because no forensic checkpoint is loaded."
-    )
-    confidence_note = (
-        " Decision confidence is low; treat this as a screening result."
-        if decision_band == "low"
-        else ""
-    )
+    if not model_calibrated:
+        note = "Only noise and artifact checks are available. The verdict remains inconclusive."
+    elif decision_band == "low":
+        note = "The score is near the decision threshold. Review additional evidence."
+    else:
+        note = "The score combines noise, recompression, edge and model signals."
     return (
         f"Verdict: {verdict}. "
         f"Statistical signal: {noise_detail} "
-        f"Neural signal: {vit_detail}"
-        f"{calibration_note}{confidence_note} "
-        "This result combines sensor-noise residual, ELA/edge artifact checks, and transformer-based image forensics."
+        f"Neural signal: {vit_detail} {note}"
     )
