@@ -16,7 +16,7 @@ def main() -> None:
     if not path.exists():
         raise SystemExit(f"Weights file not found: {path}")
 
-    obj = torch.load(path, map_location="cpu")
+    obj = torch.load(path, map_location="cpu", weights_only=True)
     if isinstance(obj, dict) and "model_state_dict" in obj:
         class_to_idx = obj.get("class_to_idx", {})
         meta = obj.get("meta", {})
