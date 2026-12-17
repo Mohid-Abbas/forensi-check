@@ -1,12 +1,16 @@
-version: "3.9"
-
 services:
   backend:
     build: ./backend
     ports:
       - "8000:8000"
+    volumes:
+      - ./backend/models:/app/models:ro
     environment:
-      - FORENSICHECK_VIT_WEIGHTS=
+      FORENSICHECK_VIT_WEIGHTS: ${FORENSICHECK_VIT_WEIGHTS:-}
+      FORENSICHECK_AI_CLASS_INDEX: ${FORENSICHECK_AI_CLASS_INDEX:-}
+      FORENSICHECK_AUTHENTIC_THRESHOLD: ${FORENSICHECK_AUTHENTIC_THRESHOLD:-50}
+      FORENSICHECK_NOISE_WEIGHT: ${FORENSICHECK_NOISE_WEIGHT:-0.35}
+      FORENSICHECK_VIT_WEIGHT: ${FORENSICHECK_VIT_WEIGHT:-0.65}
   frontend:
     build: ./frontend
     ports:
