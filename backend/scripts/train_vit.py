@@ -1,6 +1,7 @@
 import argparse
 import copy
 import random
+import tempfile
 from pathlib import Path
 
 import torch
@@ -28,6 +29,19 @@ def split_indices(total: int, val_split: float, seed: int) -> tuple[list[int], l
     rng.shuffle(indices)
     val_size = max(1, int(total * val_split))
     return indices[val_size:], indices[:val_size]
+
+
+def save_checkpoint(checkpoint: dict, output_path: Path) -> None:
+    # A full disk or interrupted write must leave the last working model intact.
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temp = tempfile.NamedTemporaryFile(dir=output_path.parent, suffix=".tmp", delete=False)
+    temp_path = Path(temp.name)
+    try:
+        with temp:
+            torch.save(checkpoint, temp)
+        temp_path.replace(output_path)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def train_one_epoch(
@@ -83,6 +97,11 @@ def evaluate(model: nn.Module, loader: DataLoader, criterion: nn.Module, device:
 
 def main() -> None:
     args = parse_args()
+    if not 0 < args.val_split < 1:
+        raise SystemExit("--val-split must be between 0 and 1.")
+    if args.epochs < 1 or args.batch_size < 1 or args.lr <= 0:
+        raise SystemExit("--epochs, --batch-size and --lr must be positive.")
+    torch.manual_seed(args.seed)
     data_dir = Path(args.data_dir)
     if not data_dir.exists():
         raise SystemExit(f"Data directory does not exist: {data_dir}")
@@ -144,7 +163,6 @@ def main() -> None:
             best_state = copy.deepcopy(model.state_dict())
 
     output_path = Path(args.output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
     checkpoint = {
         "model_state_dict": best_state,
         "class_to_idx": base_ds.class_to_idx,
@@ -153,7 +171,7 @@ def main() -> None:
             "num_classes": 2,
         },
     }
-    torch.save(checkpoint, output_path)
+    save_checkpoint(checkpoint, output_path)
     print(f"Saved best checkpoint to: {output_path}")
     print(f"Best validation accuracy: {best_acc * 100:.2f}%")
 
