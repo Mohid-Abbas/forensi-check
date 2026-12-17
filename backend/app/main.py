@@ -1,5 +1,7 @@
+import logging
 import time
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -8,16 +10,20 @@ from app.services.artifact_stream import run_artifact_stream
 from app.services.fusion import fuse_scores
 from app.services.heatmap import generate_overlay_base64
 from app.services.noise_stream import run_noise_stream
-from app.services.preprocess import decode_image
+from app.services.preprocess import ImageTooLarge, InvalidImage, decode_image
 from app.services.report import build_report
-from app.services.vit_stream import get_vit_classifier
+from app.services.vit_stream import ModelConfigurationError, get_vit_classifier
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+# Bound simultaneous image buffers and serialize access to the shared model per worker.
+analysis_limiter = CapacityLimiter(1)
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="ForensiCheck API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -33,14 +39,31 @@ async def analyze(file: UploadFile = File(...)) -> AnalyzeResponse:
         raise HTTPException(status_code=400, detail="Please upload a valid image file.")
 
     started = time.perf_counter()
-    data = await file.read()
+    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds the 10 MiB upload limit.")
+    return await to_thread.run_sync(analyze_upload, file, started, limiter=analysis_limiter)
+
+
+def analyze_upload(file: UploadFile, started: float) -> AnalyzeResponse:
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds the 10 MiB upload limit.")
     if not data:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-    image = decode_image(data)
+    try:
+        image = decode_image(data)
+    except ImageTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except InvalidImage as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        vit = get_vit_classifier().infer(image.rgb)
+    except ModelConfigurationError as exc:
+        logger.exception("Could not use the configured forensic checkpoint")
+        raise HTTPException(status_code=503, detail="The configured forensic model is unavailable.") from exc
     noise = run_noise_stream(image.gray)
     artifacts = run_artifact_stream(image.bgr, image.gray)
-    vit = get_vit_classifier().infer(image.rgb)
     fused = fuse_scores(
         noise.ai_noise_probability,
         vit.ai_probability,
