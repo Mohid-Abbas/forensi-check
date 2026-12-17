@@ -7,25 +7,21 @@ type Props = {
 };
 
 export function ResultPanel({ result, decisionThreshold }: Props) {
-  const thresholdBasedVerdict = !result.model_calibrated
-    ? "Inconclusive"
-    : result.authenticity_score >= decisionThreshold
-      ? "Authentic"
-      : "AI-Generated";
+  const thresholdBasedVerdict = result.authenticity_score >= decisionThreshold ? "Authentic" : "AI-Generated";
   const scoreBar = `${result.authenticity_score}%`;
   const aiBar = `${result.ai_probability * 100}%`;
 
   return (
     <section style={styles.box}>
       <div style={styles.headerRow}>
-        <h2 style={{ margin: 0 }}>Verdict: {thresholdBasedVerdict}</h2>
+        <h2 style={{ margin: 0 }}>Verdict: {result.verdict}</h2>
         <span style={{ ...styles.badge, ...(result.decision_band === "low" ? styles.badgeWarn : styles.badgeOk) }}>
-          Confidence: {result.decision_band}
+          {result.model_calibrated ? `Decision margin: ${result.decision_band}` : "No model loaded"}
         </span>
       </div>
-      <p style={styles.meta}>
-        API verdict: {result.verdict} | Threshold preview: {decisionThreshold.toFixed(0)}%
-      </p>
+      {result.model_calibrated && (
+        <p style={styles.meta}>Preview at {decisionThreshold.toFixed(0)}% threshold: {thresholdBasedVerdict}</p>
+      )}
       <div style={styles.metricCard}>
         <p style={styles.metricLabel}>Authenticity score: {result.authenticity_score.toFixed(2)}%</p>
         <div style={styles.track}>
@@ -33,7 +29,7 @@ export function ResultPanel({ result, decisionThreshold }: Props) {
         </div>
       </div>
       <div style={styles.metricCard}>
-        <p style={styles.metricLabel}>AI probability: {(result.ai_probability * 100).toFixed(2)}%</p>
+        <p style={styles.metricLabel}>AI score: {(result.ai_probability * 100).toFixed(2)}%</p>
         <div style={styles.track}>
           <div style={{ ...styles.fillDanger, width: aiBar }} />
         </div>
@@ -41,7 +37,7 @@ export function ResultPanel({ result, decisionThreshold }: Props) {
       <p style={styles.meta}>Latency: {result.latency_ms.toFixed(2)} ms</p>
       {!result.model_calibrated && (
         <p style={styles.warning}>
-          Neural model is not calibrated yet. Add `FORENSICHECK_VIT_WEIGHTS` for reliable AI predictions.
+          No forensic checkpoint is loaded. These scores are exploratory and cannot establish authenticity.
         </p>
       )}
       <p>{result.forensic_report}</p>
