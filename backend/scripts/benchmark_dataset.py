@@ -1,11 +1,15 @@
 import argparse
 import csv
+import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, List
 
 import requests
+
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+VERDICTS = {"Authentic": "real", "AI-Generated": "ai", "Inconclusive": "inconclusive"}
 
 
 @dataclass
@@ -17,8 +21,8 @@ class BenchmarkResult:
     latency_ms: float
 
     @property
-    def is_correct(self) -> bool:
-        return self.label == self.predicted
+    def is_correct(self) -> bool | None:
+        return None if self.predicted == "inconclusive" else self.label == self.predicted
 
 
 def iter_images(dataset_dir: Path) -> Iterable[tuple[Path, str]]:
@@ -27,7 +31,7 @@ def iter_images(dataset_dir: Path) -> Iterable[tuple[Path, str]]:
         if not class_dir.exists():
             continue
         for item in class_dir.iterdir():
-            if item.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
+            if item.is_file() and item.suffix.lower() in IMAGE_TYPES:
                 yield item, label
 
 
@@ -38,20 +42,21 @@ def run_benchmark(api_url: str, dataset_dir: Path, timeout: int) -> List[Benchma
             started = time.perf_counter()
             response = requests.post(
                 f"{api_url.rstrip('/')}/analyze",
-                files={"file": (image_path.name, fh, "application/octet-stream")},
+                files={"file": (image_path.name, fh, IMAGE_TYPES[image_path.suffix.lower()])},
                 timeout=timeout,
             )
             latency_ms = (time.perf_counter() - started) * 1000.0
         response.raise_for_status()
         payload = response.json()
-        verdict = str(payload.get("verdict", "")).lower()
-        predicted = "real" if verdict == "authentic" else "ai"
+        verdict = payload.get("verdict")
+        if verdict not in VERDICTS:
+            raise ValueError(f"Unexpected verdict for {image_path.name}: {verdict!r}")
         results.append(
             BenchmarkResult(
                 filename=image_path.name,
                 label=label,
-                predicted=predicted,
-                authenticity_score=float(payload.get("authenticity_score", 0.0)),
+                predicted=VERDICTS[verdict],
+                authenticity_score=float(payload["authenticity_score"]),
                 latency_ms=latency_ms,
             )
         )
@@ -73,7 +78,7 @@ def write_report(output_path: Path, results: List[BenchmarkResult]) -> None:
                     row.predicted,
                     f"{row.authenticity_score:.2f}",
                     f"{row.latency_ms:.2f}",
-                    int(row.is_correct),
+                    "" if row.is_correct is None else int(row.is_correct),
                 ]
             )
 
@@ -82,13 +87,18 @@ def print_summary(results: List[BenchmarkResult]) -> None:
     if not results:
         print("No images found. Place files in dataset/{real,ai}/")
         return
-    accuracy = sum(x.is_correct for x in results) / len(results) * 100.0
+    decisions = [x for x in results if x.is_correct is not None]
     avg_latency = sum(x.latency_ms for x in results) / len(results)
-    p95_idx = max(int(len(results) * 0.95) - 1, 0)
+    p95_idx = math.ceil(len(results) * 0.95) - 1
     sorted_lat = sorted(x.latency_ms for x in results)
     p95 = sorted_lat[p95_idx]
     print(f"Samples: {len(results)}")
-    print(f"Accuracy: {accuracy:.2f}%")
+    print(f"Inconclusive: {len(results) - len(decisions)}")
+    if decisions:
+        accuracy = sum(1 for x in decisions if x.is_correct) / len(decisions) * 100.0
+        print(f"Accuracy on decided samples: {accuracy:.2f}%")
+    else:
+        print("Accuracy unavailable. Configure a forensic checkpoint first.")
     print(f"Average latency: {avg_latency:.2f} ms")
     print(f"P95 latency: {p95:.2f} ms")
 
