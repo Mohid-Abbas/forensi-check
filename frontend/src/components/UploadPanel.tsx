@@ -31,14 +31,15 @@ export function UploadPanel({ onSelect, isLoading }: Props) {
       <label htmlFor="file-input" style={styles.label}>
         Drag and drop an image or click to select
       </label>
-      <p style={styles.hint}>Supports JPG, PNG, WEBP. Large images are resized for analysis.</p>
+      <p style={styles.hint}>JPEG, PNG or WebP up to 10 MiB and 25 megapixels. Large images are resized for analysis.</p>
       <input
         id="file-input"
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         disabled={isLoading}
         onChange={(event) => {
           pick(event.target.files?.[0]);
+          event.target.value = "";
         }}
       />
     </div>
