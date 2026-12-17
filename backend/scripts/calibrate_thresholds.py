@@ -29,12 +29,17 @@ def main() -> None:
     rows = load_rows(Path(args.benchmark))
     if not rows:
         raise SystemExit("Empty benchmark file.")
+    if any(row.get("predicted") == "inconclusive" for row in rows):
+        raise SystemExit("Benchmark contains inconclusive results. Run it again with a forensic checkpoint.")
+    if {row["label"] for row in rows} != {"real", "ai"}:
+        raise SystemExit("Calibration needs both real and ai samples.")
 
+    # Keep the default when several thresholds perform equally well.
     best_threshold = 50.0
-    best_accuracy = 0.0
+    best_accuracy = score_for_threshold(rows, best_threshold)
     for threshold in range(20, 81):
         acc = score_for_threshold(rows, float(threshold))
-        if acc > best_accuracy:
+        if (acc, -abs(threshold - 50)) > (best_accuracy, -abs(best_threshold - 50)):
             best_accuracy = acc
             best_threshold = float(threshold)
 
