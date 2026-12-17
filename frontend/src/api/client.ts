@@ -19,7 +19,7 @@ export type AnalyzeResponse = {
   latency_ms: number;
 };
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000";
+const API_BASE = (import.meta.env.VITE_API_BASE ?? "http://localhost:8000").replace(/\/+$/, "");
 
 export async function analyzeImage(file: File): Promise<AnalyzeResponse> {
   const formData = new FormData();
@@ -29,6 +29,8 @@ export async function analyzeImage(file: File): Promise<AnalyzeResponse> {
     body: formData
   });
   if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    if (typeof body?.detail === "string") throw new Error(body.detail);
     throw new Error(`Analysis failed (${response.status})`);
   }
   return (await response.json()) as AnalyzeResponse;
