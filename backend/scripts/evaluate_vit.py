@@ -1,9 +1,15 @@
 import argparse
+import sys
 from pathlib import Path
 
 import torch
 from torch.utils.data import DataLoader
-from torchvision import datasets, models, transforms
+from torchvision import datasets, transforms
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.services.vit_stream import load_checkpoint
 
 
 def parse_args() -> argparse.Namespace:
@@ -32,15 +38,12 @@ def main() -> None:
         ]
     )
     ds = datasets.ImageFolder(str(data_dir), transform=tf)
+    if set(ds.classes) != {"ai", "real"}:
+        raise SystemExit("Dataset must contain exactly the ai/ and real/ folders.")
     loader = DataLoader(ds, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = models.vit_b_16(weights=models.ViT_B_16_Weights.DEFAULT)
-    model.heads.head = torch.nn.Linear(model.heads.head.in_features, 2)
-    loaded = torch.load(weights_path, map_location=device)
-    state = loaded["model_state_dict"] if isinstance(loaded, dict) and "model_state_dict" in loaded else loaded
-    model.load_state_dict(state, strict=False)
-    model.to(device).eval()
+    model, ai_index = load_checkpoint(str(weights_path), device)
 
     total = 0
     correct = 0
@@ -50,12 +53,12 @@ def main() -> None:
         logits = model(images)
         preds = torch.argmax(logits, dim=1)
         total += int(labels.size(0))
-        correct += int((preds == labels).sum().item())
+        correct += int(((preds == ai_index) == (labels == ds.class_to_idx["ai"])).sum().item())
 
     acc = correct / max(total, 1)
     print(f"Samples: {total}")
     print(f"Accuracy: {acc * 100:.2f}%")
-    print(f"Classes: {ds.class_to_idx}")
+    print(f"Classes: {ds.class_to_idx} | Model AI index: {ai_index}")
 
 
 if __name__ == "__main__":
