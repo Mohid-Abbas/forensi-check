@@ -33,15 +33,18 @@ def fuse_scores(
             / max(total_weight, 1e-6),
         ),
     )
-    authenticity_score = (1.0 - ai_probability) * 100.0
+    # Use the same precision for the API, threshold preview and benchmark CSV.
+    authenticity_score = round((1.0 - ai_probability) * 100.0, 2)
     verdict = "Inconclusive" if not vit_calibrated else (
         "Authentic" if authenticity_score >= AUTHENTIC_THRESHOLD else "AI-Generated"
     )
     margin = abs(authenticity_score - AUTHENTIC_THRESHOLD)
-    decision_band = "high" if margin >= 15 else "medium" if margin >= 7 else "low"
+    decision_band = "low"
+    if vit_calibrated:
+        decision_band = "high" if margin >= 15 else "medium" if margin >= 7 else "low"
     return FusionResult(
         ai_probability=ai_probability,
-        authenticity_score=round(authenticity_score, 2),
+        authenticity_score=authenticity_score,
         verdict=verdict,
         decision_band=decision_band,
     )
