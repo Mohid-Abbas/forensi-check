@@ -22,11 +22,12 @@ def _shannon_entropy(gray: np.ndarray) -> float:
 
 def run_noise_stream(gray: np.ndarray) -> NoiseStreamResult:
     blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.2)
-    residual = cv2.subtract(gray, blurred)
-    residual_u8 = cv2.normalize(residual, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    # Keep both polarities for the FFT and use their magnitude for the overlay.
+    residual = gray.astype(np.float32) - blurred
+    residual_u8 = cv2.normalize(np.abs(residual), None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
     entropy = _shannon_entropy(residual_u8)
 
-    fft = np.fft.fftshift(np.fft.fft2(residual.astype(np.float32)))
+    fft = np.fft.fftshift(np.fft.fft2(residual))
     mag = np.log1p(np.abs(fft))
     h, w = mag.shape
     center_h, center_w = h // 2, w // 2
