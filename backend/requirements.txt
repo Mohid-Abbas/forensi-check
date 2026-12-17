@@ -1,11 +1,11 @@
 fastapi
+anyio>=4
 uvicorn[standard]
 python-multipart
-numpy
-scipy
-opencv-python
-pillow
-torch
+numpy>=2,<3
+opencv-python-headless>=4.12,<5
+pillow>=10
+torch>=2.6
 torchvision
 requests
 tqdm
